@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ajaia Docs</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1f2430;--mut:#6b7280;--ac:#2563eb;--bd:#e5e7eb}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--tx:#e8eaee;--mut:#9aa1ad;--bd:#2f343d}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:6px 10px;cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+header{display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--bd)}
+header b{flex:1}main{display:flex;min-height:calc(100vh - 53px)}
+aside{width:290px;padding:14px;border-right:1px solid var(--bd);overflow:auto}
+aside h4{margin:16px 0 6px;color:var(--mut);font-size:12px;text-transform:uppercase}
+.item{padding:8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:6px}.item:hover,.item.on{background:var(--card)}
+.tag{font-size:11px;color:var(--mut)}section{flex:1;padding:16px;max-width:900px}
+#bar{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}#title{font-size:22px;font-weight:600;width:100%}
+#ed{background:var(--card);border:1px solid var(--bd);border-radius:8px;min-height:55vh;padding:24px;outline:none;line-height:1.6}
+#msg{color:var(--mut);font-size:13px;min-height:18px}.err{color:#dc2626!important}
+#login{max-width:340px;margin:12vh auto;background:var(--card);padding:24px;border-radius:10px;border:1px solid var(--bd)}
+#login input{width:100%;margin:10px 0}dialog{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:10px}
+@media(max-width:700px){main{flex-direction:column}aside{width:100%}}
+</style></head><body>
+<div id="login" hidden><h3>Ajaia Docs</h3><p class="tag">Demo accounts: alice@demo.com · bob@demo.com · carol@demo.com</p>
+<input id="em" placeholder="email" value="alice@demo.com"><button class="p" onclick="login()">Sign in</button><p id="lerr" class="err"></p></div>
+<div id="app" hidden>
+<header><b>📄 Ajaia Docs</b><span id="who"></span><button onclick="logout()">Switch user</button></header>
+<main><aside>
+<button class="p" onclick="newDoc()">+ New document</button>
+<label style="display:inline-block;margin-top:8px"><span class="tag">Import .txt, .md, .docx (max 2 MB)</span><br><input type="file" id="file" accept=".txt,.md,.docx" onchange="upload()"></label>
+<h4>My documents</h4><div id="owned"></div><h4>Shared with me</h4><div id="shared"></div></aside>
+<section id="pane"><p class="tag">Select or create a document.</p></section></main></div>
+<dialog id="dlg"><form method="dialog" style="min-width:300px"><h3>Share</h3>
+<input id="sem" placeholder="user email (e.g. bob@demo.com)" style="width:100%"><br><br>
+<select id="srole"><option value="edit">Can edit</option><option value="view">Can view</option></select>
+<button type="button" class="p" onclick="share()">Share</button><p id="serr" class="err"></p><div id="slist"></div><button>Close</button></form></dialog>
+<script>
+const $=id=>document.getElementById(id);let cur=null,timer=null,dirty=false;
+async function api(m,p,b){const r=await fetch('/api'+p,{method:m,headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Request failed'),{status:r.status});return j}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function status(t,e){const m=$('msg');if(m){m.textContent=t;m.className=e?'err':''}}
+async function init(){try{const u=await api('GET','/me');$('who').textContent=u.name+' ('+u.email+')';$('login').hidden=true;$('app').hidden=false;list()}catch{$('login').hidden=false;$('app').hidden=true}}
+async function login(){try{await api('POST','/login',{email:$('em').value});init()}catch(e){$('lerr').textContent=e.message}}
+function logout(){document.cookie='uid=;Max-Age=0;Path=/';cur=null;$('pane').innerHTML='';init()}
+async function list(){const d=await api('GET','/docs');
+ $('owned').innerHTML=d.owned.map(x=>`<div class="item ${cur==x.id?'on':''}" onclick="open_(${x.id})"><span>${esc(x.title)}</span><span class="tag">Owned</span></div>`).join('')||'<p class="tag">None yet</p>';
+ $('shared').innerHTML=d.shared.map(x=>`<div class="item ${cur==x.id?'on':''}" onclick="open_(${x.id})"><span>${esc(x.title)}<br><span class="tag">by ${esc(x.owner)}</span></span><span class="tag">Shared · ${x.role}</span></div>`).join('')||'<p class="tag">Nothing shared with you</p>'}
+async function newDoc(){const d=await api('POST','/docs',{});await list();open_(d.id)}
+async function upload(){const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
+ const r=await fetch('/api/import',{method:'POST',body:fd}),j=await r.json();$('file').value='';
+ if(!r.ok)return alert(j.error);await list();open_(j.id)}
+async function open_(id){await flush();try{const d=await api('GET','/docs/'+id);cur=id;const ro=d.role==='view';
+ $('pane').innerHTML=`<input id="title" value="${esc(d.title)}" ${ro?'disabled':''} oninput="touch()">
+ <div class="tag">${d.role==='owner'?'You own this':'Shared with you · '+d.role+' access'}${ro?' (read-only)':''} · <a href="/api/docs/${id}/export?format=md">Export .md</a> · <a href="/api/docs/${id}/export?format=html">Export .html</a>${d.role==='owner'?' · <a href="#" onclick="delDoc();return false">Delete</a>':''}</div>
+ ${ro?'':`<div id="bar">${[['bold','B'],['italic','I'],['underline','U']].map(([c,l])=>`<button onmousedown="event.preventDefault();document.execCommand('${c}')"><b>${l}</b></button>`).join('')}
+ <button onmousedown="event.preventDefault();document.execCommand('formatBlock',false,'h1')">H1</button>
+ <button onmousedown="event.preventDefault();document.execCommand('formatBlock',false,'h2')">H2</button>
+ <button onmousedown="event.preventDefault();document.execCommand('formatBlock',false,'p')">Text</button>
+ <button onmousedown="event.preventDefault();document.execCommand('insertUnorderedList')">• List</button>
+ <button onmousedown="event.preventDefault();document.execCommand('insertOrderedList')">1. List</button>
+ ${d.role==='owner'?'<button onclick="openShare()">Share</button>':''}</div>`}
+ <div id="ed" contenteditable="${!ro}" oninput="touch()">${d.content}</div><div id="msg">Saved</div>`;
+ window._shares=d.shares;window._ts=d.updated_at;list()}catch(e){alert(e.message)}}
+async function delDoc(){if(!confirm('Delete this document for everyone?'))return;await api('DELETE','/docs/'+cur);cur=null;dirty=false;$('pane').innerHTML='<p class="tag">Document deleted.</p>';list()}
+function touch(){dirty=true;status('Unsaved changes…');clearTimeout(timer);timer=setTimeout(flush,800)}
+async function flush(){if(!dirty||!cur)return;dirty=false;try{const r=await api('PUT','/docs/'+cur,{title:$('title').value,content:$('ed').innerHTML,base_updated_at:window._ts});window._ts=r.updated_at;status('Saved '+new Date().toLocaleTimeString());list()}catch(e){dirty=true;status('Save failed: '+e.message,true)}}
+function renderShares(){$('slist').innerHTML=(window._shares||[]).map(s=>`<p>${esc(s.email)} · ${s.role} <a href="#" onclick="unshare('${esc(s.email)}');return false">remove</a></p>`).join('')}
+function openShare(){$('serr').textContent='';renderShares();$('dlg').showModal()}
+async function share(){try{await api('POST',`/docs/${cur}/share`,{email:$('sem').value,role:$('srole').value});$('sem').value='';const d=await api('GET','/docs/'+cur);window._shares=d.shares;$('serr').textContent='';renderShares()}catch(e){$('serr').textContent=e.message}}
+async function unshare(e){await api('DELETE',`/docs/${cur}/share/${encodeURIComponent(e)}`);window._shares=window._shares.filter(s=>s.email!==e);renderShares()}
+window.addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});init();
+</script></body></html>

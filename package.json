@@ -1,0 +1,4 @@
+{"name":"ajaia-docs","version":"1.0.0","private":true,"main":"index.js",
+"scripts":{"start":"node index.js","test":"node --test test/app.test.js test/more.test.js"},
+"engines":{"node":">=18"},
+"dependencies":{"better-sqlite3":"^11.0.0","express":"^4.19.2","mammoth":"^1.8.0","multer":"^1.4.5-lts.1","sanitize-html":"^2.13.0"}}
