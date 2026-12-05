@@ -74,6 +74,10 @@ function createApp(dbFile = ':memory:') {
     res.setHeader('Set-Cookie', `uid=${u.id}; Path=/; HttpOnly; SameSite=Lax`);
     res.json(u);
   });
+  app.post('/api/logout', (req, res) => {
+    res.setHeader('Set-Cookie', 'uid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
+    res.json({ ok: true });
+  });
   app.get('/api/me', auth, (req, res) => res.json(req.user));
   app.get('/api/users', auth, (req, res) => res.json(db.prepare('SELECT email,name FROM users').all()));
 
